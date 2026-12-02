@@ -354,6 +354,7 @@ settings:                                    # (Optional) WAF module settings. D
   #     # and inner leaf statements are limited to the seven core field_to_match
   #     # types (URI_PATH, QUERY_STRING, METHOD, BODY, ALL_QUERY_ARGUMENTS,
   #     # SINGLE_HEADER, SINGLE_QUERY_ARGUMENT).
+  #     # rate_based is NOT allowed inside not/and/or — top-level rule statement only.
   #     not_statement:                       #   (Optional) Matches when the inner statement does NOT match.
   #       geo_match:                         #     (Optional) Any leaf statement, same schema as above.
   #         country_codes: ["US", "CA"]

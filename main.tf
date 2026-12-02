@@ -1582,14 +1582,6 @@ resource "aws_wafv2_web_acl_rule" "custom" {
               asn_list = asn_match_statement.value.asn_list
             }
           }
-          dynamic "rate_based_statement" {
-            for_each = try(not_stmt.value.rate_based, null) != null ? [not_stmt.value.rate_based] : []
-            content {
-              limit                 = rate_based_statement.value.limit
-              aggregate_key_type    = try(rate_based_statement.value.aggregate_key_type, "IP")
-              evaluation_window_sec = try(rate_based_statement.value.evaluation_window_sec, 300)
-            }
-          }
           dynamic "byte_match_statement" {
             for_each = try(not_stmt.value.byte_match, null) != null ? [not_stmt.value.byte_match] : []
             content {
@@ -1885,14 +1877,6 @@ resource "aws_wafv2_web_acl_rule" "custom" {
                 asn_list = asn_match_statement.value.asn_list
               }
             }
-            dynamic "rate_based_statement" {
-              for_each = try(inner.value.rate_based, null) != null ? [inner.value.rate_based] : []
-              content {
-                limit                 = rate_based_statement.value.limit
-                aggregate_key_type    = try(rate_based_statement.value.aggregate_key_type, "IP")
-                evaluation_window_sec = try(rate_based_statement.value.evaluation_window_sec, 300)
-              }
-            }
             dynamic "byte_match_statement" {
               for_each = try(inner.value.byte_match, null) != null ? [inner.value.byte_match] : []
               content {
@@ -2177,14 +2161,6 @@ resource "aws_wafv2_web_acl_rule" "custom" {
               for_each = try(inner.value.asn_match, null) != null ? [inner.value.asn_match] : []
               content {
                 asn_list = asn_match_statement.value.asn_list
-              }
-            }
-            dynamic "rate_based_statement" {
-              for_each = try(inner.value.rate_based, null) != null ? [inner.value.rate_based] : []
-              content {
-                limit                 = rate_based_statement.value.limit
-                aggregate_key_type    = try(rate_based_statement.value.aggregate_key_type, "IP")
-                evaluation_window_sec = try(rate_based_statement.value.evaluation_window_sec, 300)
               }
             }
             dynamic "byte_match_statement" {
