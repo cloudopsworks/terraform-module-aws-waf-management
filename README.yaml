@@ -590,21 +590,21 @@ examples: |-
           cloudwatch_metrics_enabled: true
           metric_name: "AWS-detect-xss-body"
           sampled_requests_enabled: true
-      # Compound — rate-limit OR geo-block (either condition triggers)
-      - name: "rate-or-geo-block"
+      # Compound — scraper bot OR geo-block (either condition triggers)
+      # Note: rate_based cannot be nested inside not/and/or; use it top-level only.
+      - name: "scraper-or-geo-block"
         priority: 85
         action: "block"
         or_statement:
           statements:
-            - rate_based:
-                limit: 500
-                aggregate_key_type: "IP"
-                evaluation_window_sec: 60
+            - label_match:
+                scope: "LABEL"
+                key: "awswaf:managed:aws:bot-control:bot:category:scraping"
             - geo_match:
                 country_codes: ["KP", "IR"]
         visibility_config:
           cloudwatch_metrics_enabled: true
-          metric_name: "AWS-rate-or-geo-block"
+          metric_name: "AWS-scraper-or-geo-block"
           sampled_requests_enabled: true
 
     managed_rules:

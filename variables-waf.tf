@@ -380,12 +380,13 @@ variable "name_prefix" {
 #       # support one level of inner compound nesting (not/and/or within not/and/or).
 #       # Inner leaf statements support: URI_PATH | QUERY_STRING | METHOD | BODY |
 #       #   ALL_QUERY_ARGUMENTS | SINGLE_HEADER | SINGLE_QUERY_ARGUMENT field types.
+#       # rate_based is NOT allowed inside not/and/or (AWS WAF restriction, enforced by
+#       #   AWS provider >= 6.73). Use it only as a top-level rule statement.
 #
 #       not_statement:                  # (Optional) Negates the inner statement — matches when inner does NOT match.
 #         ip_set_reference: { ... }    #   (Optional) Any supported leaf statement (same schema as top-level).
 #         geo_match: { ... }           #   (Optional) Same schema as top-level.
 #         label_match: { ... }         #   (Optional) Same schema as top-level.
-#         rate_based: { ... }          #   (Optional) Same schema as top-level.
 #         byte_match: { ... }          #   (Optional) Same schema; field_to_match supports 7 core types only.
 #         size_constraint: { ... }     #   (Optional) Same schema; field_to_match supports 7 core types only.
 #         sqli_match: { ... }          #   (Optional) Same schema; field_to_match supports 7 core types only.

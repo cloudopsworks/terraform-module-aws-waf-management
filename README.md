@@ -3,8 +3,7 @@
   ** 
   ** This file was automatically generated. 
   ** 1) Make all changes to `README.yaml` 
-  ** 2) Run `make init` (you only need to do this once)
-  ** 3) Run`make readme` to rebuild this file. 
+  ** 2) Run `tronador readme build` to rebuild this file.
   -->
 [![README Header][readme_header_img]][readme_header_link]
 
@@ -663,21 +662,21 @@ settings:
         cloudwatch_metrics_enabled: true
         metric_name: "AWS-detect-xss-body"
         sampled_requests_enabled: true
-    # Compound — rate-limit OR geo-block (either condition triggers)
-    - name: "rate-or-geo-block"
+    # Compound — scraper bot OR geo-block (either condition triggers)
+    # Note: rate_based cannot be nested inside not/and/or; use it top-level only.
+    - name: "scraper-or-geo-block"
       priority: 85
       action: "block"
       or_statement:
         statements:
-          - rate_based:
-              limit: 500
-              aggregate_key_type: "IP"
-              evaluation_window_sec: 60
+          - label_match:
+              scope: "LABEL"
+              key: "awswaf:managed:aws:bot-control:bot:category:scraping"
           - geo_match:
               country_codes: ["KP", "IR"]
       visibility_config:
         cloudwatch_metrics_enabled: true
-        metric_name: "AWS-rate-or-geo-block"
+        metric_name: "AWS-scraper-or-geo-block"
         sampled_requests_enabled: true
 
   managed_rules:
@@ -767,26 +766,26 @@ Available targets:
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.35 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 6.35 |
+| ---- | ------- |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.38.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_tags"></a> [tags](#module\_tags) | cloudopsworks/tags/local | 1.0.10 |
 
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [aws_cloudwatch_log_group.waf_logging](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
 | [aws_wafv2_api_key.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/wafv2_api_key) | resource |
 | [aws_wafv2_ip_set.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/wafv2_ip_set) | resource |
@@ -804,7 +803,7 @@ Available targets:
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_extra_tags"></a> [extra\_tags](#input\_extra\_tags) | Extra tags to add to the resources | `map(string)` | `{}` | no |
 | <a name="input_is_hub"></a> [is\_hub](#input\_is\_hub) | Is this a hub or spoke configuration? | `bool` | `false` | no |
 | <a name="input_name"></a> [name](#input\_name) | Explicit name for the WAF ACL. Required when name\_prefix is not set. | `string` | `null` | no |
@@ -816,7 +815,7 @@ Available targets:
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_api_key_values"></a> [api\_key\_values](#output\_api\_key\_values) | Map of API key names to their generated key values (sensitive — used with the WAFv2 mobile SDK) |
 | <a name="output_ip_set_arns"></a> [ip\_set\_arns](#output\_ip\_set\_arns) | Map of IP set names to their ARNs (only sets created by this module) |
 | <a name="output_ip_set_ids"></a> [ip\_set\_ids](#output\_ip\_set\_ids) | Map of IP set names to their IDs |
