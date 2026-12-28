@@ -127,12 +127,16 @@ by this module. Provide `arn` **or** `ref` — not both. The `name` must match t
 | XSS match | `xss_match` | — |
 | Regex match | `regex_match` | Single inline pattern string |
 | Regex pattern set reference | `regex_pattern_set_reference` | yes (`ref:`) |
-| Not (compound) | `not_statement` | Wraps one leaf statement |
+| Not (compound) | `not_statement` | Wraps one leaf or compound statement |
 | And (compound) | `and_statement` | Wraps two or more statements |
 | Or (compound) | `or_statement` | Wraps two or more statements |
 
-Compound statements support one level of inner nesting (e.g., `and_statement` containing
-a `not_statement`). Custom inline rules also support the extended `field_to_match` types
+Compound statements nest up to 3 levels deep, the AWS provider limit (e.g., `and_statement` >
+`or_statement` > `not_statement` > leaf). `and_statement` cannot directly contain another
+`and_statement`, nor `or_statement` another `or_statement`; list those statements in the same
+block instead. Unsupported nesting fails at plan time.
+
+Top-level leaf statements also support the extended `field_to_match` types
 `COOKIES`, `HEADERS`, and `JSON_BODY` (with match pattern and oversize handling) in addition
 to the seven core types (`URI_PATH`, `QUERY_STRING`, `METHOD`, `BODY`, `ALL_QUERY_ARGUMENTS`,
 `SINGLE_HEADER`, `SINGLE_QUERY_ARGUMENT`).
@@ -678,6 +682,24 @@ settings:
         cloudwatch_metrics_enabled: true
         metric_name: "AWS-scraper-or-geo-block"
         sampled_requests_enabled: true
+    # Nested compound — admin path AND (blocked country OR NOT coming from the office IPs)
+    - name: "admin-path-restricted"
+      priority: 86
+      action: "block"
+      and_statement:
+        statements:
+          - byte_match:
+              search_string: "/admin"
+              positional_constraint: "STARTS_WITH"
+              field_to_match:
+                type: "URI_PATH"
+          - or_statement:
+              statements:
+                - geo_match:
+                    country_codes: ["KP", "IR"]
+                - not_statement:
+                    ip_set_reference:
+                      arn: "arn:aws:wafv2:us-east-1:123456789012:regional/ipset/office/00000000-0000-0000-0000-000000000000"
 
   managed_rules:
     - name: "AWSManagedRulesCommonRuleSet"

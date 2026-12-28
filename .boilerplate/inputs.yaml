@@ -349,9 +349,11 @@ settings:                                    # (Optional) WAF module settings. D
   #         - priority: 0
   #           type: "LOWERCASE"
   #
-  #     # Compound statements — wrap leaf statements. Terraform does not support
-  #     # unlimited recursion: one extra level of not/and/or nesting is supported,
-  #     # and inner leaf statements are limited to the seven core field_to_match
+  #     # Compound statements — wrap leaf statements or other compound statements,
+  #     # up to 3 levels deep (AWS provider limit), e.g. and > or > not > leaf.
+  #     # and_statement cannot directly contain and_statement, nor or_statement
+  #     # another or_statement. Unsupported nesting fails at plan time.
+  #     # Inner leaf statements are limited to the seven core field_to_match
   #     # types (URI_PATH, QUERY_STRING, METHOD, BODY, ALL_QUERY_ARGUMENTS,
   #     # SINGLE_HEADER, SINGLE_QUERY_ARGUMENT).
   #     # rate_based is NOT allowed inside not/and/or — top-level rule statement only.
@@ -367,6 +369,14 @@ settings:                                    # (Optional) WAF module settings. D
   #             positional_constraint: "CONTAINS"
   #             field_to_match:
   #               type: "URI_PATH"
+  #         - or_statement:                  #       (Optional) Nested not_statement and or_statement are supported.
+  #             statements:
+  #               - geo_match:
+  #                   country_codes: ["KP", "IR"]
+  #               - not_statement:
+  #                   label_match:
+  #                     scope: "LABEL"
+  #                     key: "app:trusted"
   #     or_statement:                        #   (Optional) Matches when ANY inner statement matches.
   #       statements:                        #     (Required) At least 2 inner statements, same schema as and_statement.
   #         - geo_match:
@@ -374,6 +384,12 @@ settings:                                    # (Optional) WAF module settings. D
   #         - label_match:
   #             scope: "LABEL"
   #             key: "awswaf:managed:aws:bot-control:bot:category:scraping"
+  #         - and_statement:                 #       (Optional) Nested not_statement and and_statement are supported.
+  #             statements:
+  #               - ip_set_reference:
+  #                   ref: "blocked-ips"
+  #               - geo_match:
+  #                   country_codes: ["US"]
 
   # ── Logging ─────────────────────────────────────────────────────────────────
   # logging:                                 # (Optional) WAF logging configuration. Default: {} (disabled).

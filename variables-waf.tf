@@ -376,8 +376,10 @@ variable "name_prefix" {
 #             type: "LOWERCASE"
 #
 #       # ── Compound statements — wrap one or more leaf statements ──────────────
-#       # Note: Terraform does not support recursive nesting. Compound statements
-#       # support one level of inner compound nesting (not/and/or within not/and/or).
+#       # not/and/or nest up to 3 levels deep (AWS provider limit), e.g. and > or > not > leaf.
+#       # and_statement cannot directly contain and_statement, nor or_statement another
+#       # or_statement: list those statements in the same block instead.
+#       # Unsupported nesting fails at plan time.
 #       # Inner leaf statements support: URI_PATH | QUERY_STRING | METHOD | BODY |
 #       #   ALL_QUERY_ARGUMENTS | SINGLE_HEADER | SINGLE_QUERY_ARGUMENT field types.
 #       # rate_based is NOT allowed inside not/and/or (AWS WAF restriction, enforced by
@@ -393,19 +395,27 @@ variable "name_prefix" {
 #         xss_match: { ... }           #   (Optional) Same schema; field_to_match supports 7 core types only.
 #         regex_match: { ... }         #   (Optional) Same schema; field_to_match supports 7 core types only.
 #         regex_pattern_set_reference: { ... }  # (Optional) Same schema; field_to_match supports 7 core types only.
+#         or_statement: { ... }        #   (Optional) Or a nested not_statement | and_statement | or_statement.
 #
 #       and_statement:                  # (Optional) Matches when ALL inner statements match.
 #         statements:                  #   (Required) List of inner statements — at least 2 required by WAF.
 #           - ip_set_reference: { ... }
 #           - byte_match: { ... }      #   Each entry follows the same schema as top-level leaf statements.
-#           - not_statement: { ... }   #   Inner not/and/or also supported (one additional nesting level).
-#           - and_statement: { ... }
-#           - or_statement: { ... }
+#           - not_statement: { ... }   #   Nested not_statement and or_statement are also supported.
+#           - or_statement:
+#               statements:
+#                 - geo_match: { ... }
+#                 - not_statement: { ... }
 #
 #       or_statement:                   # (Optional) Matches when ANY inner statement matches.
 #         statements:                  #   (Required) List of inner statements — same schema as and_statement.
 #           - geo_match: { ... }
 #           - label_match: { ... }
+#           - not_statement: { ... }   #   Nested not_statement and and_statement are also supported.
+#           - and_statement:
+#               statements:
+#                 - ip_set_reference: { ... }
+#                 - byte_match: { ... }
 #
 # ── Logging ───────────────────────────────────────────────────────────────────
 #   logging:
