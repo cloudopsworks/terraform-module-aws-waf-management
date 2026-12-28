@@ -230,8 +230,31 @@ variable "name_prefix" {
 #
 #           rate_based:                      # (Optional) Triggers when a source exceeds a request rate threshold.
 #             limit: 2000                    #   (Required) Max requests per evaluation window (100–2000000000).
-#             aggregate_key_type: "IP"       #   (Optional) Aggregation key: IP | FORWARDED_IP. Default: IP.
+#             aggregate_key_type: "IP"       #   (Optional) Aggregation key: IP | FORWARDED_IP | CONSTANT | CUSTOM_KEYS. Default: IP.
 #             evaluation_window_sec: 300     #   (Optional) Rolling window in seconds (60|120|300|600). Default: 300.
+#             forwarded_ip_config:           # (Optional) Required to aggregate by forwarded IP.
+#               fallback_behavior: "NO_MATCH" # (Required) NO_MATCH | MATCH.
+#               header_name: "X-Forwarded-For" # (Required) Header carrying the forwarded IP.
+#             custom_keys:                   # (Optional) 1 to 5 keys, one type per entry. Required when
+#                                            #   aggregate_key_type = CUSTOM_KEYS, not allowed otherwise.
+#               - ip: {}                     # Also: forwarded_ip: {} | http_method: {} | asn: {}
+#               - header:                    # Also: cookie | query_argument, same schema.
+#                   name: "x-api-key"        # (Required) Header, cookie or argument name.
+#                   text_transformations:    # (Optional) Default: one NONE transformation.
+#                     - priority: 0
+#                       type: "LOWERCASE"
+#               - uri_path: {}               # Also: query_string. Both accept text_transformations.
+#               - label_namespace:
+#                   namespace: "awswaf:clientip:geo:" # (Required) Label namespace.
+#               - ja4_fingerprint:           # Also: ja3_fingerprint, same schema.
+#                   fallback_behavior: "NO_MATCH" # (Required) NO_MATCH | MATCH.
+#             scope_down_statement:          # (Optional) Count only the requests that match. Required when
+#                                            #   aggregate_key_type = CONSTANT. Set exactly one statement: any leaf
+#                                            #   statement, or not/and/or nested up to 2 levels deep.
+#               not_statement:
+#                 label_match:
+#                   scope: "LABEL"
+#                   key: "app:trusted"
 #
 #           byte_match:                      # (Optional) Matches a string at a specific position in a field.
 #             search_string: "badbot"        #   (Required) Literal string to search for.
@@ -308,9 +331,29 @@ variable "name_prefix" {
 #         limit: 2000                         #   (Required) Max requests per evaluation window (100–2000000000).
 #         aggregate_key_type: "IP"            #   (Optional) IP | FORWARDED_IP | CONSTANT | CUSTOM_KEYS. Default: IP.
 #         evaluation_window_sec: 300          #   (Optional) Rolling window in seconds (60|120|300|600). Default: 300.
-#         forwarded_ip_config:               #   (Optional) Required when aggregate_key_type = FORWARDED_IP.
+#         forwarded_ip_config:               #   (Optional) Required to aggregate by forwarded IP.
 #           fallback_behavior: "NO_MATCH"    #     (Required) NO_MATCH | MATCH.
 #           header_name: "X-Forwarded-For"  #     (Required) HTTP header containing the forwarded IP address.
+#         custom_keys:                        # (Optional) 1 to 5 keys, one type per entry. Required when
+#                                             #   aggregate_key_type = CUSTOM_KEYS, not allowed otherwise.
+#           - ip: {}                          # Also: forwarded_ip: {} | http_method: {} | asn: {}
+#           - header:                         # Also: cookie | query_argument, same schema.
+#               name: "x-api-key"             # (Required) Header, cookie or argument name.
+#               text_transformations:         # (Optional) Default: one NONE transformation.
+#                 - priority: 0
+#                   type: "LOWERCASE"
+#           - uri_path: {}                    # Also: query_string. Both accept text_transformations.
+#           - label_namespace:
+#               namespace: "awswaf:clientip:geo:" # (Required) Label namespace.
+#           - ja4_fingerprint:                # Also: ja3_fingerprint, same schema.
+#               fallback_behavior: "NO_MATCH" # (Required) NO_MATCH | MATCH.
+#         scope_down_statement:               # (Optional) Count only the requests that match. Required when
+#                                             #   aggregate_key_type = CONSTANT. Set exactly one statement: any leaf
+#                                             #   statement, or not/and/or nested up to 2 levels deep.
+#           not_statement:
+#             label_match:
+#               scope: "LABEL"
+#               key: "app:trusted"
 #
 #       byte_match:                          # (Optional) Matches a literal string at a specific field position.
 #         search_string: "badbot"           #   (Required) String to search for.
