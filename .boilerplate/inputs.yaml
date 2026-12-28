@@ -220,8 +220,31 @@ settings:                                    # (Optional) WAF module settings. D
   #           country_codes: ["CN", "RU"]    #       (Required) ISO 3166-1 alpha-2 codes.
   #         rate_based:                      #     (Optional) Match when a source exceeds a request rate.
   #           limit: 2000                    #       (Required) Requests per window (100–2000000000).
-  #           aggregate_key_type: "IP"       #       (Optional) IP | FORWARDED_IP. Default: IP.
+  #           aggregate_key_type: "IP"       #       (Optional) IP | FORWARDED_IP | CONSTANT | CUSTOM_KEYS. Default: IP.
   #           evaluation_window_sec: 300     #       (Optional) 60 | 120 | 300 | 600. Default: 300.
+  #           forwarded_ip_config:         # (Optional) Required to aggregate by forwarded IP.
+  #             fallback_behavior: "NO_MATCH" # (Required) NO_MATCH | MATCH.
+  #             header_name: "X-Forwarded-For" # (Required) Header carrying the forwarded IP.
+  #           custom_keys:                 # (Optional) 1 to 5 keys, one type per entry. Required when
+  #                                        #   aggregate_key_type = CUSTOM_KEYS, not allowed otherwise.
+  #             - ip: {}                   # Also: forwarded_ip: {} | http_method: {} | asn: {}
+  #             - header:                  # Also: cookie | query_argument, same schema.
+  #                 name: "x-api-key"      # (Required) Header, cookie or argument name.
+  #                 text_transformations:  # (Optional) Default: one NONE transformation.
+  #                   - priority: 0
+  #                     type: "LOWERCASE"
+  #             - uri_path: {}             # Also: query_string. Both accept text_transformations.
+  #             - label_namespace:
+  #                 namespace: "awswaf:clientip:geo:" # (Required) Label namespace.
+  #             - ja4_fingerprint:         # Also: ja3_fingerprint, same schema.
+  #                 fallback_behavior: "NO_MATCH" # (Required) NO_MATCH | MATCH.
+  #           scope_down_statement:        # (Optional) Count only the requests that match. Required when
+  #                                        #   aggregate_key_type = CONSTANT. Set exactly one statement: any leaf
+  #                                        #   statement, or not/and/or nested up to 2 levels deep.
+  #             not_statement:
+  #               label_match:
+  #                 scope: "LABEL"
+  #                 key: "app:trusted"
   #         byte_match:                      #     (Optional) Match a literal string in a request field.
   #           search_string: "badbot"        #       (Required) String to search for.
   #           positional_constraint: "CONTAINS"  #   (Required) EXACTLY | STARTS_WITH | ENDS_WITH | CONTAINS | CONTAINS_WORD.
@@ -289,9 +312,29 @@ settings:                                    # (Optional) WAF module settings. D
   #       limit: 2000                        #     (Required) Requests per window (100–2000000000).
   #       aggregate_key_type: "IP"           #     (Optional) IP | FORWARDED_IP | CONSTANT | CUSTOM_KEYS. Default: IP.
   #       evaluation_window_sec: 300         #     (Optional) 60 | 120 | 300 | 600. Default: 300.
-  #       forwarded_ip_config:               #     (Optional) Required when aggregate_key_type = FORWARDED_IP.
+  #       forwarded_ip_config:               #     (Optional) Required to aggregate by forwarded IP.
   #         fallback_behavior: "NO_MATCH"    #       (Required) NO_MATCH | MATCH.
   #         header_name: "X-Forwarded-For"   #       (Required) Header carrying the forwarded IP.
+  #       custom_keys:                     # (Optional) 1 to 5 keys, one type per entry. Required when
+  #                                        #   aggregate_key_type = CUSTOM_KEYS, not allowed otherwise.
+  #         - ip: {}                       # Also: forwarded_ip: {} | http_method: {} | asn: {}
+  #         - header:                      # Also: cookie | query_argument, same schema.
+  #             name: "x-api-key"          # (Required) Header, cookie or argument name.
+  #             text_transformations:      # (Optional) Default: one NONE transformation.
+  #               - priority: 0
+  #                 type: "LOWERCASE"
+  #         - uri_path: {}                 # Also: query_string. Both accept text_transformations.
+  #         - label_namespace:
+  #             namespace: "awswaf:clientip:geo:" # (Required) Label namespace.
+  #         - ja4_fingerprint:             # Also: ja3_fingerprint, same schema.
+  #             fallback_behavior: "NO_MATCH" # (Required) NO_MATCH | MATCH.
+  #       scope_down_statement:            # (Optional) Count only the requests that match. Required when
+  #                                        #   aggregate_key_type = CONSTANT. Set exactly one statement: any leaf
+  #                                        #   statement, or not/and/or nested up to 2 levels deep.
+  #         not_statement:
+  #           label_match:
+  #             scope: "LABEL"
+  #             key: "app:trusted"
   #     byte_match:                          #   (Optional) Match a literal string in a request field.
   #       search_string: "badbot"            #     (Required) String to search for.
   #       positional_constraint: "CONTAINS"  #     (Required) EXACTLY | STARTS_WITH | ENDS_WITH | CONTAINS | CONTAINS_WORD.
@@ -349,9 +392,11 @@ settings:                                    # (Optional) WAF module settings. D
   #         - priority: 0
   #           type: "LOWERCASE"
   #
-  #     # Compound statements — wrap leaf statements. Terraform does not support
-  #     # unlimited recursion: one extra level of not/and/or nesting is supported,
-  #     # and inner leaf statements are limited to the seven core field_to_match
+  #     # Compound statements — wrap leaf statements or other compound statements,
+  #     # up to 3 levels deep (AWS provider limit), e.g. and > or > not > leaf.
+  #     # and_statement cannot directly contain and_statement, nor or_statement
+  #     # another or_statement. Unsupported nesting fails at plan time.
+  #     # Inner leaf statements are limited to the seven core field_to_match
   #     # types (URI_PATH, QUERY_STRING, METHOD, BODY, ALL_QUERY_ARGUMENTS,
   #     # SINGLE_HEADER, SINGLE_QUERY_ARGUMENT).
   #     # rate_based is NOT allowed inside not/and/or — top-level rule statement only.
@@ -367,6 +412,14 @@ settings:                                    # (Optional) WAF module settings. D
   #             positional_constraint: "CONTAINS"
   #             field_to_match:
   #               type: "URI_PATH"
+  #         - or_statement:                  #       (Optional) Nested not_statement and or_statement are supported.
+  #             statements:
+  #               - geo_match:
+  #                   country_codes: ["KP", "IR"]
+  #               - not_statement:
+  #                   label_match:
+  #                     scope: "LABEL"
+  #                     key: "app:trusted"
   #     or_statement:                        #   (Optional) Matches when ANY inner statement matches.
   #       statements:                        #     (Required) At least 2 inner statements, same schema as and_statement.
   #         - geo_match:
@@ -374,6 +427,12 @@ settings:                                    # (Optional) WAF module settings. D
   #         - label_match:
   #             scope: "LABEL"
   #             key: "awswaf:managed:aws:bot-control:bot:category:scraping"
+  #         - and_statement:                 #       (Optional) Nested not_statement and and_statement are supported.
+  #             statements:
+  #               - ip_set_reference:
+  #                   ref: "blocked-ips"
+  #               - geo_match:
+  #                   country_codes: ["US"]
 
   # ── Logging ─────────────────────────────────────────────────────────────────
   # logging:                                 # (Optional) WAF logging configuration. Default: {} (disabled).

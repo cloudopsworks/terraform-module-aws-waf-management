@@ -303,6 +303,343 @@ run "custom_rules_with_compound_statements" {
   }
 }
 
+# ── Nested logical statements ───────────────────────────────────────────────
+
+run "logical_statements_nest_three_levels" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [
+        {
+          name     = "AndOrNot"
+          priority = 0
+          and_statement = {
+            statements = [
+              { geo_match = { country_codes = ["US"] } },
+              {
+                or_statement = {
+                  statements = [
+                    { label_match = { scope = "LABEL", key = "app:a" } },
+                    { not_statement = { byte_match = {
+                      search_string         = "GET"
+                      positional_constraint = "EXACTLY"
+                      field_to_match        = { type = "METHOD" }
+                    } } }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          name     = "OrAndNot"
+          priority = 1
+          or_statement = {
+            statements = [
+              { geo_match = { country_codes = ["KP"] } },
+              {
+                and_statement = {
+                  statements = [
+                    { label_match = { scope = "LABEL", key = "app:b" } },
+                    { not_statement = { geo_match = {
+                      country_codes       = ["CA"]
+                      forwarded_ip_config = { fallback_behavior = "NO_MATCH", header_name = "X-Forwarded-For" }
+                    } } }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          name     = "NotOrAnd"
+          priority = 2
+          not_statement = {
+            or_statement = {
+              statements = [
+                { geo_match = { country_codes = ["US"] } },
+                {
+                  and_statement = {
+                    statements = [
+                      { geo_match = { country_codes = ["CA"] } },
+                      { label_match = { scope = "LABEL", key = "app:c" } }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl_rule.custom["AndOrNot"].statement[0].and_statement[0].statement[1].or_statement[0].statement[0].label_match_statement[0].key == "app:a"
+    error_message = "or_statement inside and_statement must render its leaf statements."
+  }
+
+  assert {
+    condition     = length(aws_wafv2_web_acl_rule.custom["AndOrNot"].statement[0].and_statement[0].statement[1].or_statement[0].statement[1].not_statement[0].statement[0].byte_match_statement[0].field_to_match[0].method) == 1
+    error_message = "not_statement inside or_statement inside and_statement must render."
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl_rule.custom["OrAndNot"].statement[0].or_statement[0].statement[1].and_statement[0].statement[1].not_statement[0].statement[0].geo_match_statement[0].forwarded_ip_config[0].header_name == "X-Forwarded-For"
+    error_message = "Nested geo_match must render its forwarded_ip_config."
+  }
+
+  assert {
+    condition     = length(aws_wafv2_web_acl_rule.custom["NotOrAnd"].statement[0].not_statement[0].statement[0].or_statement[0].statement[1].and_statement[0].statement) == 2
+    error_message = "and_statement inside or_statement inside not_statement must render."
+  }
+}
+
+run "and_directly_inside_and_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{
+        name          = "Invalid"
+        priority      = 0
+        and_statement = { statements = [{ geo_match = { country_codes = ["US"] } }, { and_statement = { statements = [{ geo_match = { country_codes = ["US"] } }, { geo_match = { country_codes = ["CA"] } }] } }] }
+      }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom]
+}
+
+run "rate_based_inside_or_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{
+        name         = "Invalid"
+        priority     = 0
+        or_statement = { statements = [{ geo_match = { country_codes = ["US"] } }, { rate_based = { limit = 2000 } }] }
+      }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom]
+}
+
+run "four_logical_levels_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{
+        name          = "Invalid"
+        priority      = 0
+        not_statement = { not_statement = { not_statement = { not_statement = { geo_match = { country_codes = ["US"] } } } } }
+      }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom]
+}
+
+# ── Rate-based statement parameters ─────────────────────────────────────────
+
+run "rate_based_scope_down_and_custom_keys" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [
+        {
+          name     = "ScopedLeaf"
+          priority = 0
+          rate_based = {
+            limit                = 500
+            aggregate_key_type   = "CONSTANT"
+            scope_down_statement = { geo_match = { country_codes = ["US"] } }
+          }
+        },
+        {
+          name     = "ScopedNested"
+          priority = 1
+          rate_based = {
+            limit = 500
+            scope_down_statement = {
+              and_statement = {
+                statements = [
+                  { not_statement = { label_match = { scope = "LABEL", key = "app:trusted" } } },
+                  { or_statement = { statements = [
+                    { geo_match = { country_codes = ["US"] } },
+                    { geo_match = { country_codes = ["CA"] } },
+                  ] } },
+                ]
+              }
+            }
+          }
+        },
+        {
+          name     = "CustomKeys"
+          priority = 2
+          rate_based = {
+            limit               = 500
+            aggregate_key_type  = "CUSTOM_KEYS"
+            forwarded_ip_config = { fallback_behavior = "MATCH", header_name = "X-Forwarded-For" }
+            custom_keys = [
+              { forwarded_ip = {} },
+              { header = { name = "X-Api-Key", text_transformations = [{ priority = 0, type = "LOWERCASE" }] } },
+              { uri_path = {} },
+              { label_namespace = { namespace = "awswaf:clientip:geo:" } },
+              { ja4_fingerprint = { fallback_behavior = "NO_MATCH" } },
+            ]
+          }
+        },
+      ]
+      rule_groups = [{
+        name     = "rates"
+        priority = 9
+        capacity = 100
+        rules = [{
+          name     = "PerForwardedIpAndMethod"
+          priority = 0
+          rate_based = {
+            limit                = 500
+            aggregate_key_type   = "CUSTOM_KEYS"
+            forwarded_ip_config  = { fallback_behavior = "MATCH", header_name = "X-Forwarded-For" }
+            custom_keys          = [{ forwarded_ip = {} }, { http_method = {} }]
+            scope_down_statement = { not_statement = { geo_match = { country_codes = ["US"] } } }
+          }
+        }]
+      }]
+    }
+  }
+
+  assert {
+    condition     = contains(aws_wafv2_web_acl_rule.custom["ScopedLeaf"].statement[0].rate_based_statement[0].scope_down_statement[0].geo_match_statement[0].country_codes, "US")
+    error_message = "scope_down_statement must render a leaf statement."
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl_rule.custom["ScopedNested"].statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement[0].not_statement[0].statement[0].label_match_statement[0].key == "app:trusted"
+    error_message = "not_statement inside and_statement must render in scope_down_statement."
+  }
+
+  assert {
+    condition     = length(aws_wafv2_web_acl_rule.custom["ScopedNested"].statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement[1].or_statement[0].statement) == 2
+    error_message = "or_statement inside and_statement must render in scope_down_statement."
+  }
+
+  assert {
+    condition     = length(aws_wafv2_web_acl_rule.custom["CustomKeys"].statement[0].rate_based_statement[0].custom_keys) == 5 && length(aws_wafv2_web_acl_rule.custom["CustomKeys"].statement[0].rate_based_statement[0].custom_keys[0].forwarded_ip) == 1 && aws_wafv2_web_acl_rule.custom["CustomKeys"].statement[0].rate_based_statement[0].custom_keys[1].header[0].name == "x-api-key"
+    error_message = "custom_keys must render every key, in order."
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl_rule.custom["CustomKeys"].statement[0].rate_based_statement[0].custom_keys[2].uri_path[0].text_transformation[0].type == "NONE"
+    error_message = "Custom key text transformations must default to NONE."
+  }
+
+  assert {
+    condition     = length(one(aws_wafv2_rule_group.this["rates"].rule).statement[0].rate_based_statement[0].custom_key) == 2 && one(aws_wafv2_rule_group.this["rates"].rule).statement[0].rate_based_statement[0].forwarded_ip_config[0].header_name == "X-Forwarded-For"
+    error_message = "Rule groups must render custom_keys and forwarded_ip_config."
+  }
+
+  assert {
+    condition     = length(one(aws_wafv2_rule_group.this["rates"].rule).statement[0].rate_based_statement[0].scope_down_statement[0].not_statement[0].statement[0].geo_match_statement) == 1
+    error_message = "Rule groups must render scope_down_statement."
+  }
+}
+
+run "scope_down_with_three_logical_levels_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, scope_down_statement = { not_statement = { not_statement = { not_statement = { geo_match = { country_codes = ["US"] } } } } } } }]
+      rule_groups  = [{ name = "invalid", priority = 9, capacity = 100, rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, scope_down_statement = { not_statement = { not_statement = { not_statement = { geo_match = { country_codes = ["US"] } } } } } } }] }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom, aws_wafv2_rule_group.this]
+}
+
+run "scope_down_with_statement_wrapper_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, scope_down_statement = { statement = { geo_match = { country_codes = ["US"] } } } } }]
+      rule_groups  = [{ name = "invalid", priority = 9, capacity = 100, rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, scope_down_statement = { statement = { geo_match = { country_codes = ["US"] } } } } }] }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom, aws_wafv2_rule_group.this]
+}
+
+run "custom_keys_without_custom_keys_type_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, custom_keys = [{ http_method = {} }] } }]
+      rule_groups  = [{ name = "invalid", priority = 9, capacity = 100, rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, custom_keys = [{ http_method = {} }] } }] }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom, aws_wafv2_rule_group.this]
+}
+
+run "two_types_in_one_custom_key_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, aggregate_key_type = "CUSTOM_KEYS", custom_keys = [{ http_method = {}, uri_path = {} }] } }]
+      rule_groups  = [{ name = "invalid", priority = 9, capacity = 100, rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, aggregate_key_type = "CUSTOM_KEYS", custom_keys = [{ http_method = {}, uri_path = {} }] } }] }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom, aws_wafv2_rule_group.this]
+}
+
+run "forwarded_ip_without_config_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, aggregate_key_type = "FORWARDED_IP" } }]
+      rule_groups  = [{ name = "invalid", priority = 9, capacity = 100, rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, aggregate_key_type = "FORWARDED_IP" } }] }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom, aws_wafv2_rule_group.this]
+}
+
+run "constant_without_scope_down_is_rejected" {
+  command = plan
+
+  variables {
+    name = "app-acl"
+    settings = {
+      custom_rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, aggregate_key_type = "CONSTANT" } }]
+      rule_groups  = [{ name = "invalid", priority = 9, capacity = 100, rules = [{ name = "Invalid", priority = 0, rate_based = { limit = 500, aggregate_key_type = "CONSTANT" } }] }]
+    }
+  }
+
+  expect_failures = [aws_wafv2_web_acl_rule.custom, aws_wafv2_rule_group.this]
+}
+
 # ── AWS managed rule groups ─────────────────────────────────────────────────
 
 run "managed_rules" {

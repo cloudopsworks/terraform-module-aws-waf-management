@@ -113,7 +113,7 @@ by this module. Provide `arn` **or** `ref` — not both. The `name` must match t
 |---|---|---|
 | IP set reference | `ip_set_reference` | yes |
 | Geo match | `geo_match` | — |
-| Rate-based | `rate_based` | — |
+| Rate-based | `rate_based` | — (its `scope_down_statement` accepts `ref`) |
 | Byte match | `byte_match` | — |
 | Size constraint | `size_constraint` | — |
 | Regex pattern set reference | `regex_pattern_set_reference` | yes |
@@ -127,15 +127,58 @@ by this module. Provide `arn` **or** `ref` — not both. The `name` must match t
 | XSS match | `xss_match` | — |
 | Regex match | `regex_match` | Single inline pattern string |
 | Regex pattern set reference | `regex_pattern_set_reference` | yes (`ref:`) |
-| Not (compound) | `not_statement` | Wraps one leaf statement |
+| Not (compound) | `not_statement` | Wraps one leaf or compound statement |
 | And (compound) | `and_statement` | Wraps two or more statements |
 | Or (compound) | `or_statement` | Wraps two or more statements |
 
-Compound statements support one level of inner nesting (e.g., `and_statement` containing
-a `not_statement`). Custom inline rules also support the extended `field_to_match` types
+Compound statements nest up to 3 levels deep, the AWS provider limit (e.g., `and_statement` >
+`or_statement` > `not_statement` > leaf). `and_statement` cannot directly contain another
+`and_statement`, nor `or_statement` another `or_statement`; list those statements in the same
+block instead. Unsupported nesting fails at plan time.
+
+Top-level leaf statements also support the extended `field_to_match` types
 `COOKIES`, `HEADERS`, and `JSON_BODY` (with match pattern and oversize handling) in addition
 to the seven core types (`URI_PATH`, `QUERY_STRING`, `METHOD`, `BODY`, `ALL_QUERY_ARGUMENTS`,
 `SINGLE_HEADER`, `SINGLE_QUERY_ARGUMENT`).
+
+### Rate-based statements
+
+`rate_based` takes the same settings in `rule_groups[].rules[]` and `custom_rules[]`:
+
+| Key | Notes |
+|---|---|
+| `limit` | Required. Maximum requests per evaluation window |
+| `aggregate_key_type` | `IP` (default), `FORWARDED_IP`, `CUSTOM_KEYS` or `CONSTANT` |
+| `evaluation_window_sec` | `60`, `120`, `300` (default) or `600` |
+| `forwarded_ip_config` | Required to aggregate by forwarded IP |
+| `custom_keys` | 1 to 5 keys, only with `CUSTOM_KEYS`. One type per entry: `ip`, `forwarded_ip`, `http_method`, `asn`, `header`, `cookie`, `query_argument`, `query_string`, `uri_path`, `label_namespace`, `ja3_fingerprint`, `ja4_fingerprint` |
+| `scope_down_statement` | Counts only the requests that match. Required with `CONSTANT`. Takes any leaf statement of custom inline rules, or `not_statement`, `and_statement` and `or_statement` nested up to 2 levels deep |
+
+```yaml
+# Limit each client and API key on /api, except requests labeled as trusted
+rate_based:
+  limit: 500
+  aggregate_key_type: "CUSTOM_KEYS"
+  custom_keys:
+    - ip: {}
+    - header:
+        name: "x-api-key"
+  scope_down_statement:
+    and_statement:
+      statements:
+        - byte_match:
+            search_string: "/api/"
+            positional_constraint: "STARTS_WITH"
+            field_to_match:
+              type: "URI_PATH"
+        - not_statement:
+            label_match:
+              scope: "LABEL"
+              key: "app:trusted"
+```
+
+Invalid combinations fail at plan time. The module requires AWS provider 6.71 or later,
+the first version that accepts logical statements inside `scope_down_statement`.
 
 ### Supported AWS Managed Rule Groups (examples)
 
@@ -678,6 +721,24 @@ settings:
         cloudwatch_metrics_enabled: true
         metric_name: "AWS-scraper-or-geo-block"
         sampled_requests_enabled: true
+    # Nested compound — admin path AND (blocked country OR NOT coming from the office IPs)
+    - name: "admin-path-restricted"
+      priority: 86
+      action: "block"
+      and_statement:
+        statements:
+          - byte_match:
+              search_string: "/admin"
+              positional_constraint: "STARTS_WITH"
+              field_to_match:
+                type: "URI_PATH"
+          - or_statement:
+              statements:
+                - geo_match:
+                    country_codes: ["KP", "IR"]
+                - not_statement:
+                    ip_set_reference:
+                      arn: "arn:aws:wafv2:us-east-1:123456789012:regional/ipset/office/00000000-0000-0000-0000-000000000000"
 
   managed_rules:
     - name: "AWSManagedRulesCommonRuleSet"
@@ -768,13 +829,13 @@ Available targets:
 | Name | Version |
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
-| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.35 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.71 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 6.35 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 6.71 |
 
 ## Modules
 
